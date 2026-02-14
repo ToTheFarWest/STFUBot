@@ -92,11 +92,28 @@ async def setup(bot: commands.Bot) -> None:
     cog = bot.get_cog("FilterCommands")
     if cog is not None:
         testing_guild_id = getattr(config, 'TESTING_GUILD_ID', None)
-        if testing_guild_id:
-            guild = discord.Object(id=testing_guild_id)
-            bot.tree.add_command(cog.filter, guild=guild)
-        else:
-            bot.tree.add_command(cog.filter)
+        # Helper to check whether a command with the same name already exists
+        def _is_registered(name: str, guild: discord.Object | None = None) -> bool:
+            try:
+                existing = bot.tree.get_commands(guild=guild) if guild is not None else bot.tree.get_commands()
+            except TypeError:
+                existing = bot.tree.get_commands()
+            return any(c.name == name for c in existing)
+
+        try:
+            if testing_guild_id:
+                guild = discord.Object(id=testing_guild_id)
+                if not _is_registered('filter', guild=guild):
+                    bot.tree.add_command(cog.filter, guild=guild)
+                else:
+                    logger.debug("'/filter' already registered for testing guild; skipping add_command")
+            else:
+                if not _is_registered('filter'):
+                    bot.tree.add_command(cog.filter)
+                else:
+                    logger.debug("'/filter' already registered globally; skipping add_command")
+        except app_commands.CommandAlreadyRegistered:
+            logger.debug("Attempted to add '/filter' but it was already registered (race or reload); ignoring")
 
     logger.info(f"Registered slash commands: {[cmd.name for cmd in bot.tree.get_commands()]}")
     logger.info("Loaded FilterCommands cog and registered slash commands")
